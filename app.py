@@ -93,7 +93,7 @@ os.makedirs(TEMPLATES_DIR, exist_ok=True)
 os.makedirs(ASSETS_DIR, exist_ok=True)
 
 TOKEN_CACHE_TTL = 21600
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "SYROX GLORY BOT ADMIN")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "JXE")
 
 # Battle Royale Configuration (Strictly BR Mode)
 BR_MODE_ID = 1
@@ -103,7 +103,7 @@ TEAM_MODE = True
 TEAM_SIZE = 4
 TEAM_BOTS = 4
 START_MATCH_INTERVAL = 0.15
-NEW_MATCH_DELAY = 0.05
+NEW_MATCH_DELAY = 2
 MAX_MATCH_DURATION = 1500
 MATCH_IDLE_TIMEOUT = 30.0
 
@@ -118,8 +118,8 @@ TEAM_FINAL_WAIT = 0.1
 TEAM_READY_DELAY = 0.1
 
 # AES & Keystreams
-AES_KEY = bytes([89, 103, 38, 116, 99, 37, 68, 69, 117, 104, 54, 37, 90, 99, 94, 56])
-AES_IV = bytes([54, 111, 121, 90, 68, 114, 50, 50, 69, 51, 121, 99, 104, 106, 77, 37])
+AES_KEY = b"4>!?DMF*4U+:T$.4"
+AES_IV = b"tru1*eN!tIC.b}j~"
 KEYSTREAM = bytes([
     0x30, 0x30, 0x30, 0x32, 0x30, 0x31, 0x37, 0x30, 0x30, 0x30, 0x30, 0x30, 0x32, 0x30, 0x31, 0x37,
     0x30, 0x30, 0x30, 0x30, 0x30, 0x32, 0x30, 0x31, 0x37, 0x30, 0x30, 0x30, 0x30, 0x30, 0x32, 0x30
@@ -348,6 +348,10 @@ class BotState:
         else:
             self.paused.difference_update(targets)
             self.update_status(key, "ONLINE")
+        try:
+            br_engine.sync_uid_pause(targets, state)
+        except Exception:
+            pass
         return state
 
     def register_writer(self, uid, w):
@@ -453,7 +457,7 @@ def load_users() -> dict:
     try:
         with open(USERS_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-            # Ensure admin account is synced with the configured ADMIN_PASSWORD
+            # Ensure admin account is synced with ADMIN_PASSWORD ("JXE")
             admin_pwd_hash = hashlib.sha256(ADMIN_PASSWORD.encode()).hexdigest()
             if "admin" not in data or data.get("admin", {}).get("password") != admin_pwd_hash:
                 data["admin"] = {
@@ -1050,8 +1054,8 @@ async def build_tcp_startup_packet(account_id, token, server_time, key, iv, regi
     enc_len = f"{len(enc)//2:08x}"
     reg = str(region).upper() if region else "BD"
     if typ == "OnLine":
-        pfx = "7219" if reg in ("BD", "ID") else ("7214" if reg == "IND" else "7215")
-        return f"{pfx}{uid_hex}{ts_hex}00000000{enc_len}{enc}"
+        pfx = "7319" if reg in ("BD", "ID") else ("7314" if reg == "IND" else "7315")
+        return f"{pfx}{uid_hex}{ts_hex}00000000{ts_hex}{enc_len}{enc}"
     pfx = "9219" if reg in ("BD", "ID") else ("9214" if reg == "IND" else "9215")
     return f"{pfx}{uid_hex}{ts_hex}{enc_len}{enc}"
 
@@ -1080,7 +1084,7 @@ def _JXE_br_prefix(region="BD") -> str:
     return "0515"
 
 
-def JXE_create_team(key: bytes, iv: bytes, game_version="1.132.21", region="BD") -> bytes:
+def JXE_create_team(key: bytes, iv: bytes, game_version="1.135.3", region="BD") -> bytes:
     """Create a BR Ranked squad room."""
     reg = str(region or "BD").upper()
     fields = {
@@ -1097,18 +1101,18 @@ def JXE_create_team(key: bytes, iv: bytes, game_version="1.132.21", region="BD")
                 3: bytes.fromhex(_BRR_14_3),
                 4: "vYY]", 6: 12,
                 7: bytes.fromhex(_BRR_14_7),
-                8: str(game_version or "1.132.21"), 9: 6, 10: 1,
+                8: str(game_version or "1.135.3"), 9: 6, 10: 1,
                 11: b"\x03" + _BRR_14_11.encode(),
             },
             19: 329, 21: bytes.fromhex("374f521955"),
-            24: [{1: 3, 2: 394}, {1: 4, 2: 391}, {1: 5, 2: 192},
+            24: [{1: 3, 2: 395}, {1: 4, 2: 392}, {1: 5, 2: 192},
                  {1: 29, 2: 204}, {1: 22, 2: 120}, {1: 14, 2: 175}, {1: 21}],
         }
     }
     return create_packet(create_proto(fields).hex(), _JXE_br_prefix(reg), key, iv)
 
 
-def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region="BD", game_version="1.132.21") -> bytes:
+def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region="BD", game_version="1.135.3") -> bytes:
     """BR Ranked - join match room packet."""
     reg = str(region or "BD").upper()
     fields = {
@@ -1119,9 +1123,9 @@ def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region
             9: {
                 1: _BRR_14_1,
                 2: 235, 3: {14: 80, 11: 86}, 4: "{Y\\R", 6: 13, 7: {2: 4},
-                8: str(game_version), 9: 2, 10: 1, 11: "0362625351"
+                8: str(game_version or "1.135.3"), 9: 2, 10: 1, 11: "0362625351"
             },
-            10: str(group_id), 11: {1: "IDC3", 2: 107, 3: reg},
+            10: str(group_id), 11: {1: "IDC1", 2: 107, 3: reg},
             13: "en", 16: "374f5219", 20: {1: 21}, 23: "a_6534489873065906362",
             24: "https://dl-sg-production.freefiremobile.com/", 27: {1: 2, 2: 4}
         }
@@ -1132,7 +1136,7 @@ def JXE_join_match(account_id: int, group_id: str, key: bytes, iv: bytes, region
 def JXE_start_match(account_id: int, key: bytes, iv: bytes, region="BD") -> bytes:
     """BR Ranked - leader starts matchmaking."""
     reg = str(region or "BD").upper()
-    fields = {1: 9, 2: {1: int(account_id), 7: {1: "IDC3", 2: 410, 3: reg}}}
+    fields = {1: 9, 2: {1: int(account_id), 7: {1: "IDC1", 2: 410, 3: reg}}}
     return create_packet(create_proto(fields).hex(), _JXE_br_prefix(reg), key, iv)
 
 
@@ -1170,22 +1174,31 @@ def start_match_team(account_id: int, key: bytes, iv: bytes, region="BD") -> byt
 
 # ==================== BATTLE ROYALE START PACKET ====================
 BR_HEX = (
-    "080112ac0d0a0101100f3a0a0a04494443311a0242443a0a0a04494443321a0242443a0a0a04494443331a024244"
-    "40064a0901090a0b1219202729580162bd0c0a800130384642413333423433323244433232303230333230303132"
-    "32323130303031303038453030303330303841303032344235383634394234313330324437423434363736323531"
-    "34303030313034303765306130643834383065373438633366366161303439643430303030303066663038306130"
-    "353031636163666131366410c6011ab9037e585c541303054d51000b5c545102560057050309525a085207085303"
-    "0057550101545600000b051204014f7d5c4045491a051d04191009034c01567c77025a6842627e7a63494477675b"
-    "79770e7708647b007c7c081302447b5d635174567c4f7f677f76565074744c5a7b515c5a5b515063450812535f5d"
-    "4c1e63791d754541044c646a6640014346504b594564134b7849470b6c7e7d5b466a1e46090d1104024908595078"
-    "5761007e7e45067e410f5e0066567e427f520502734b000c130a494502601c5362621e6a0b71426f5a405343795a"
-    "49197b1a5a4840790c13034c197349517642174051597f5c6f4342435e5a030008644a05435c790e1b084c606973"
-    "791e40646217505d687b484c7f707a185269057943400005081302004d0700640a007370405d714943584261057a"
-    "6655016c70797c6a7f7c0c16034f701a015563610475431b015e0558670553401a5a037413771b66000f16054956"
-    "4a7f50477b697304606c0541696876046346561e464a047f74750c1300054d447705135059437e5579435e65674a"
-    "434500074a7b0240597c4f700d12054e5a4746597b5e5f5b704250405c1e64745041537b61451a08616a44052204"
-    "7b5f5d5d300c3a1a1101404b4202020201041511647b7163746e7c5b57725d5550534207312e3133322e39480650"
-    "015ab1050362625351"
+    "12ff093a111a064555524f50450a044944433110aa013a101a064555524f50450a044944433210316290094207312e3133352e32"
+    "0a80013038384638324246303241393637363730323031303130303030303030303030303030313630303031303031353030303232"
+    "3246393745454530463030303030303436373632353134303030303030303030303030303030303030303030303030303030303030"
+    "3030303030303066663030303030303030636163666131366410241afb02735d5e571400024a775d45414d1a041b1c001f110104"
+    "49715f4243481a001e1d071c1703004b1a4066785c524570735c51486775421b5c5a4c07504042685a63610816054e19025e7519"
+    "6001477c015165406370195f5547404e4550640103020f1304064863754268676c755f65576e40467e5f0a417a4701026d675d6e"
+    "73670b1108495a4c6a0b78470b740065645e525a057258425f584a447d4e6759440c11044e7c596d7f4b625f7d04055a47505c4e"
+    "1d6b5b4107447d7201057d7f0f14084e430457674f7e517d72015172415d027473577c4d615f79535256780911030f4d5e027a79"
+    "7f614165067806505d53777750475e75064257076500460817014e741e7e5078487e7a7c465e7669767153497064605a737667"
+    "7773550d160148037e18675966787f4c42607a645f577e7b441b460776026b18685d0b110205490060020f7067617565467470"
+    "6671797f41067346677c4e06585e780f15074c57047b40517075415f6364027259674b5b0166407f7340600407770a22047a5d"
+    "5c52300b3a0a16730506716272751613480350015ae90403626253513635686e556f4e36416456324b796f566c636f47777648"
+    "4f624e56526c4d727073504b4f43654177616848494176795556497273743752737149734a7a786b3247525268377a2f637664"
+    "626d504f6a73552f79626d38547a4c69586d2f474351696d494b53486833447955726f39515152756c34545350626d6d624b79"
+    "49565937545671577059455372323646572f59624578507338514f706d317372785455736c30796a434144444d4f34616a654b"
+    "615753366361496c554b4963797a494e396d52516f715277687939797257476d337a644345337a6a61436f492f5a585233656f"
+    "65365a42647a64677654636b6b665733356e4d4c6a6a565072564b6433523172756174394e50514150724a5546627859696c4c"
+    "5a3859707336654d5447666b6649793574666a526c314d4648706b51774c6373374439656378566c41636f374e664f6d2b3065"
+    "4756466c4434744478706771385533595973587645384842502f70666c767a737138316a32524f4d7857437556445442492f68"
+    "4735625462773166456e4249725162762b636144775147696f74554e316d4c4b77734379456f4766706746614251457645672b"
+    "736a764c4c78704743334c304a5344532f74526169504354553344374e6249306547516651622f5a466f4c36455630775a324d"
+    "6f583932414c572f5049752f56634663584e70596b356f7966326151416a536971486a2f363276354843644f52555130357875"
+    "4e6171795251625653704654303137655237675255636b4966366c6f447476342b514e4a4670766d74757077707774396a5a59"
+    "74437a4b56743657726d6e36785837706658456251555434684f37580a0101100140014a0801090a0b121920275801"
+    "a201050803108b03a201050804108803a20105080510c001a20105081d10cc01a2010408161078a20105080e10af01a2010208150801"
 )
 
 
@@ -1209,7 +1222,7 @@ async def start_game_battle_royale(region: str, client_version: str, writer: asy
     hl = hex(plen)[2:]
     hl = hl if len(hl) > 1 else "0" + hl
     reg = str(region or "BD").upper()
-    pfx = "0319" if reg == "BD" else ("0314" if reg == "IND" else "0315")
+    pfx = "0319" if reg in ("BD", "ID") else ("0314" if reg == "IND" else "0315")
     final = bytes.fromhex(pfx + "0" * (8 - len(hl)) + hl + enc)
     writer.write(final)
     await writer.drain()
@@ -1219,38 +1232,46 @@ async def start_game_battle_royale(region: str, client_version: str, writer: asy
 # ==================== CLAN / GUILD JOIN ====================
 def _create_clan_payload(clan_id: str) -> Optional[bytes]:
     try:
-        raw = encode_varint(0x08) + encode_varint(int(clan_id))
+        raw = encode_varint(0x08) + encode_varint(int(clan_id)) + encode_varint(0x10) + encode_varint(1)
         return AES.new(AES_KEY, AES.MODE_CBC, AES_IV).encrypt(pad(raw, AES.block_size))
     except Exception:
         return None
 
 
-async def join_clan(jwt_token: str, clan_id: str, region: str = "BD", server_url: Optional[str] = None) -> Tuple[bool, str]:
+async def join_clan(jwt_token: str, clan_id: str, region: str = "BD", server_url: Optional[str] = None, release_version: Optional[str] = None) -> Tuple[bool, str]:
     try:
         payload = _create_clan_payload(clan_id)
         if not payload:
             return False, "Payload construction failed"
         base_url = _normalize_server_url(server_url, region)
         url = f"{base_url}/RequestJoinClan"
-        hdrs = {
-            "Expect": "100-continue",
-            "Authorization": f"Bearer {jwt_token}",
-            "X-Unity-Version": "2018.4.12f1",
-            "X-GA": "v1 1",
-            "ReleaseVersion": "OB55",
-            "Content-Type": "application/octet-stream",
-            "User-Agent": "Dalvik/2.1.0 (Linux; U; Android 11; SM-A305F)",
-            "Host": base_url.replace("https://", "").replace("http://", "").split("/")[0],
-            "Connection": "Keep-Alive",
-        }
+        _host = base_url.replace("https://", "").replace("http://", "").split("/")[0]
+        _pref_rel = "OB56"
         conn = aiohttp.TCPConnector(family=socket.AF_INET)
         async with aiohttp.ClientSession(connector=conn, timeout=aiohttp.ClientTimeout(total=12)) as session:
-            async with session.post(url, headers=hdrs, data=payload) as resp:
-                if resp.status == 200:
-                    bot_state.log(f"[CLAN] Join Request Sent for Guild {clan_id} ({region})", "success")
-                    return True, ""
-                text = await resp.text()
-                return False, text[:100]
+            last_text = ""
+            for rver in br_engine._http_rel_candidates(_pref_rel, _host):
+                hdrs = {
+                    "Authorization": f"Bearer {jwt_token}",
+                    "X-Unity-Version": "2018.4.12f1",
+                    "X-GA": "v1 1",
+                    "X-GA-SV": str(int(time.time())),
+                    "ReleaseVersion": rver,
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+                    "Host": _host,
+                    "Accept": "*/*",
+                    "Accept-Encoding": "deflate, gzip",
+                }
+                async with session.post(url, headers=hdrs, data=payload) as resp:
+                    if resp.status == 200:
+                        br_engine._HTTP_REL_OVERRIDE[_host] = rver
+                        bot_state.log(f"[CLAN] Join Request Sent for Guild {clan_id} ({region})", "success")
+                        return True, ""
+                    last_text = (await resp.text())[:100]
+                    if resp.status not in (401, 500) and "PROTOCOL_NOT_AVAILABLE" not in last_text:
+                        return False, last_text
+            return False, last_text
     except Exception as e:
         return False, str(e)
 
@@ -1340,46 +1361,20 @@ async def build_hello_packet(text: str, key: bytes, match_code: Any) -> str:
 
 async def build_match_startup_packets(token: str, udp_key: str, match_code: Any, account_id: Any,
                                       block_val: Any, server_ip="", region="BD",
-                                      client_version="1.132.21", access_token="") -> Tuple[str, str]:
-    token = token.strip()
-    key_bytes = bytes.fromhex(udp_key)
-    code_digits = [int(ch) for ch in str(match_code).strip() if ch.isdigit()] or [3, 0, 1, 4, 2]
-    thunder_jwt = token[:660] if len(token) > 660 else token
-    sharma_jwt = token[660:] if len(token) > 660 else ""
-    eth = thunder_jwt.encode() if isinstance(thunder_jwt, str) else thunder_jwt
-    esh = sharma_jwt.encode() if isinstance(sharma_jwt, str) else sharma_jwt
-    garena420 = await has_ssan_zig(len(eth)) + eth
-
-    reg = str(region or "BD").upper()
-    csoversea_block = bytes.fromhex(
-        "ca0163736f7665727365612e7374726f6e67686f6c642e66726565666972656d6f62696c652e636f6d"
-        "3b302e302e302e303b33342e3132362e37362e34353b33342e38372e3137372e31343b33342e38372e"
-        "3137302e3233303b33352e3138352e3138332e35370000000000000100000000000000000000000001"
-        "0000ae0600000100000000030200e4fbd3e4b0bea5df110200"
+                                      client_version="1.135.2", access_token="",
+                                      client_version_code="2019121489") -> Tuple[str, str]:
+    return await br_engine.build_match_startup_packets(
+        token=token,
+        udp_key=udp_key,
+        match_code=match_code,
+        account_id=account_id,
+        block_val=block_val,
+        server_ip=server_ip,
+        region=region,
+        client_version=client_version,
+        client_version_code=client_version_code,
+        access_token=access_token,
     )
-    mid = bytes.fromhex("0000000001000102030101") + await has_ssan_zig(len(reg)) + reg.encode()
-    mid += bytes.fromhex("0001030001000004")
-    mid += await has_ssan_zig(len(client_version)) + client_version.encode()
-    mid += await has_ssan_zig(len("2019121229")) + b"2019121229"
-    mid += csoversea_block
-    clean_ip = server_ip.split(":")[0] if server_ip else "0.0.0.0"
-    mid += await has_ssan_zig(len(clean_ip)) + clean_ip.encode()
-    if access_token:
-        ca = access_token.strip()
-        mid += await has_ssan_zig(len(ca)) + ca.encode()
-    mid += await has_ssan_zig(len(esh)) + esh
-
-    acc_int = int(account_id) if str(account_id).isdigit() else 0
-    blk_int = int(block_val) if str(block_val).isdigit() else 0
-    tg = (
-        await uleb_encode(acc_int) + await uleb_encode(blk_int) +
-        await uleb_encode(1) + await uleb_encode(BR_MODE_ID) +
-        await uleb_encode(blk_int) + await uleb_encode(BR_MAP_ID) + mid
-    )
-
-    process = await sv_frame(0x5E, code_digits, 2, 447, 0, 1, garena420, key_bytes)
-    loading = await sv_frame(0x5A, code_digits, 2, 448, 1, 1, tg, key_bytes)
-    return process.hex(), loading.hex()
 
 
 async def play_game(server_ip_port: str, thunder: str, sharma: str, udp_key: str, match_code: Any,
@@ -1510,20 +1505,20 @@ async def _get_version_config_cached() -> Tuple[str, str, str]:
         cli = _get_app_http_client()
         r = await cli.get(
             "https://version.ggwhitehawk.com/live/ver.php"
-            "?version=1.132.21&lang=hi&device=android&channel=android"
+            "?version=1.135.1&lang=hi&device=android&channel=android"
             "&appstore=googleplay&region=BD&whitelist_version=1.3.0&whitelist_sp_version=1.0.0"
         )
         if r.status_code == 200:
                 d = r.json()
-                rel = d.get("latest_release_version") or "OB55"
-                cv = d.get("remote_version") or "1.132.21"
+                rel = d.get("latest_release_version") or "OB56"
+                cv = d.get("remote_version") or "1.135.3"
                 su = d.get("server_url") or "https://loginbp.ppmainecoonghj.com/"
                 _VER_CACHE = (rel, cv, su)
                 _VER_CACHE_TIME = time.time()
                 return _VER_CACHE
     except Exception:
         pass
-    return ("OB55", "1.132.21", "https://loginbp.ppmainecoonghj.com/")
+    return ("OB56", "1.135.3", "https://loginbp.ppmainecoonghj.com/")
 
 
 def _extract_raw_key_iv(resp_bytes: bytes, offset: int = 0) -> Tuple[bytes, bytes]:
@@ -1871,7 +1866,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
     # Auto Join Clan / Guild if specified
     clan_id = clan_override or os.environ.get("AUTO_JOIN_CLAN_ID", "")
     if clan_id and account_data.get("token"):
-        asyncio.create_task(join_clan(account_data["token"], clan_id))
+        asyncio.create_task(join_clan(account_data["token"], clan_id, region=region, server_url=account_data.get("server_url"), release_version=account_data.get("release_version")))
 
     # Initialize Team Group State
     if group_id not in _team_states:
@@ -2108,7 +2103,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
                             block_val=block_val,
                             server_ip=server_ip_port,
                             region=region,
-                            client_version="1.132.21",
+                            client_version="1.135.3",
                         )
 
                         match_index = await _inc_match(uid_str)
@@ -2123,7 +2118,7 @@ async def run_account_worker(account_data: dict, auth_uid: str, region_override:
                             match_code=match_code,
                             account_id=account_id,
                             player_region=region,
-                            client_version="1.132.21",
+                            client_version="1.135.3",
                             key=key,
                             iv=iv,
                             match_index=match_index,
@@ -2218,13 +2213,12 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         bot_state.create_meta["stage_text"] = f"Generating accounts · 0 of {count}"
         loop = asyncio.get_running_loop()
 
-        # Generate accounts via AccountGenerator in executor (Active mode: Level 2, 48 EXP)
         accounts = await loop.run_in_executor(
             None,
             lambda: AccountGenerator.generate_batch(
                 count=count,
                 region=region,
-                prefix="JXE",
+                prefix=password_prefix,
                 active_mode=True,
                 callback=_prog
             )
@@ -2239,7 +2233,6 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
         bot_state.create_meta["step"] = 3
         bot_state.create_meta["stage_text"] = f"Preparing group for clan {clan_id}..."
 
-        # Save to team file
         team_accounts = [
             {
                 "uid": str(a["uid"]),
@@ -2252,14 +2245,16 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "informational_addrs": str(a.get("informational_addrs") or ""),
                 "server_time": int(a.get("server_time") or time.time()),
                 "aes_ak": a.get("aes_ak", ""),
-                "iv_i": a.get("iv_i", "")
+                "iv_i": a.get("iv_i", ""),
+                "release_version": "OB56",
+                "client_version": str(a.get("client_version") or "1.135.3"),
+                "client_version_code": str(a.get("client_version_code") or "2019121489"),
             }
             for a in accounts
         ]
         gid = save_team_file(clan_id, region, team_accounts)
         _prog(f"[TEAM SAVED] Created Group {gid} ({len(accounts)} bots)")
 
-        # Pre-seed session cache with active tokens and real session keys (only when JWT exists)
         for a in accounts:
             uid_s = str(a["uid"])
             tok_val = a.get("jwt_token") or a.get("token")
@@ -2298,8 +2293,9 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 "auth_type": "guest",
                 "auth_uid": uid_s,
                 "auth_password": str(a["password"]),
-                "release_version": "OB55",
-                "client_version": "1.132.21",
+                "release_version": "OB56",
+                "client_version": str(a.get("client_version") or "1.135.3"),
+                "client_version_code": str(a.get("client_version_code") or "2019121489"),
                 "aes_ak": ak_val,
                 "iv_i": iv_val,
                 "server_time": st_val,
@@ -2311,7 +2307,6 @@ async def create_four_accounts(region: str, clan_id: str, count: int = 4, passwo
                 cache_set(uid_s, entry)
                 br_engine.cache_set(uid_s, entry)
 
-        # Launch workers for each bot
         _prog(f"[LAUNCH] Launching {len(accounts)} BR Glory bot workers into lobby...")
         for i, a in enumerate(accounts):
             uid_s = str(a["uid"])
@@ -2363,7 +2358,7 @@ async def serve_dashboard(request):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>SYROX GLORY BOT DASHBOARD</h1><p>dashboard.html not found</p>", content_type="text/html")
+    return aiohttp.web.Response(text="<h1>JXE GLORY DASHBOARD</h1><p>dashboard.html not found</p>", content_type="text/html")
 
 
 async def serve_login(request):
@@ -2371,7 +2366,7 @@ async def serve_login(request):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>SYROX GLORY BOT LOGIN</h1><p>login.html not found</p>", content_type="text/html")
+    return aiohttp.web.Response(text="<h1>JXE GLORY LOGIN</h1><p>login.html not found</p>", content_type="text/html")
 
 
 async def serve_admin(request):
@@ -2379,11 +2374,11 @@ async def serve_admin(request):
     if os.path.exists(path):
         with open(path, "r", encoding="utf-8") as f:
             return aiohttp.web.Response(text=f.read(), content_type="text/html")
-    return aiohttp.web.Response(text="<h1>SYROX GLORY BOT ADMIN</h1><p>admin.html not found</p>", content_type="text/html")
+    return aiohttp.web.Response(text="<h1>JXE GLORY ADMIN</h1><p>admin.html not found</p>", content_type="text/html")
 
 
 async def api_ping(request):
-    return aiohttp.web.json_response({"pong": True, "app": "JXE BR RANK GLORY", "version": "OB55"})
+    return aiohttp.web.json_response({"pong": True, "app": "JXE BR RANK GLORY", "version": "OB56"})
 
 
 def _resolve_weekly_baseline(ch: dict, cur_t: int, cur_w: int) -> int:
@@ -2547,10 +2542,9 @@ async def api_create_team(request):
         body = await request.json()
         region = str(body.get("region", "BD")).upper()
         clan_id = str(body.get("clan_id", "")).strip() or "3101807266"
-        count = int(body.get("count", 4))
+        count = max(1, min(4, int(body.get("count", 4))))
         if bot_state.creating:
             return aiohttp.web.json_response({"ok": False, "error": "Creation already in progress"})
-        count = max(1, min(4, count))
         asyncio.create_task(create_four_accounts(region, clan_id, count, "JXE"))
         return aiohttp.web.json_response({"ok": True, "msg": f"Creating {count} JXE bots for {region}..."})
     except Exception as e:
@@ -2766,7 +2760,7 @@ async def api_start_guild(request):
         return aiohttp.web.json_response({"ok": False, "error": "Not logged in"})
     body = await request.json()
     guild_id = str(body.get("clan_id") or body.get("guild_id", "")).strip()
-    count = int(body.get("count", 4))
+    count = max(1, min(4, int(body.get("count", 4))))
     region = str(body.get("region", "BD")).upper()
     if not guild_id:
         return aiohttp.web.json_response({"ok": False, "error": "Guild / Clan ID is required"})
@@ -2991,6 +2985,10 @@ def _restart_team_accounts(t: dict) -> int:
     reg = str(t.get("region") or "BD").upper()
     clan = str(t.get("clan_id") or "")
     gid = str(t.get("group_id") or clan or "default")
+    try:
+        br_engine.reset_team_search_state(gid)
+    except Exception:
+        pass
     affected = 0
     for a in t.get("accounts", []):
         u = str(a.get("uid") or "")
@@ -3057,6 +3055,12 @@ async def api_team_action(request):
                     if u:
                         bot_state.toggle_pause(u, new_state)
                         affected += 1
+                if not new_state:
+                    try:
+                        tgid = str(t.get("group_id") or t.get("clan_id") or "default")
+                        br_engine.reset_team_search_state(tgid)
+                    except Exception:
+                        pass
             elif action == "restart":
                 affected += _restart_team_accounts(t)
         return aiohttp.web.json_response({"ok": True, "affected": affected})
@@ -3362,21 +3366,31 @@ async def fetch_clan_info_live(clan_id: str, region: str = "BD", force: bool = F
             hc = _get_app_http_client()
             if True:
                 for tok, base_url, srv_t in cands[:4]:
-                    hdrs = {
-                        "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
-                        "Accept": "*/*",
-                        "Accept-Encoding": "deflate, gzip",
-                        "Authorization": f"Bearer {tok}",
-                        "Content-Type": "application/x-www-form-urlencoded",
-                        "X-GA": "v1 1",
-                        "X-GA-SV": str(srv_t if srv_t > 0 else int(now)),
-                        "ReleaseVersion": "OB55",
-                        "X-Unity-Version": "2018.4.12f1",
-                        "Host": base_url.replace("https://", "").replace("http://", "").split("/")[0],
-                    }
+                    _cl_host = base_url.replace("https://", "").replace("http://", "").split("/")[0]
+                    hdrs = None
+                    r = None
+                    for rver in ("OB56",):
+                        hdrs = {
+                            "User-Agent": "UnityPlayer/2018.4.12f1 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)",
+                            "Accept": "*/*",
+                            "Accept-Encoding": "deflate, gzip",
+                            "Authorization": f"Bearer {tok}",
+                            "Content-Type": "application/x-www-form-urlencoded",
+                            "X-GA": "v1 1",
+                            "X-GA-SV": str(srv_t if srv_t > 0 else int(now)),
+                            "ReleaseVersion": rver,
+                            "X-Unity-Version": "2018.4.12f1",
+                            "Host": _cl_host,
+                        }
+                        try:
+                            r = await hc.post(f"{base_url}/GetClanMainPageInfo", headers=hdrs, content=payload)
+                            if r.status_code not in (401, 500):
+                                break
+                        except Exception:
+                            r = None
+                            break
                     try:
-                        r = await hc.post(f"{base_url}/GetClanMainPageInfo", headers=hdrs, content=payload)
-                        if r.status_code == 200 and r.content and len(r.content) >= 10:
+                        if r is not None and r.status_code == 200 and r.content and len(r.content) >= 10:
                             parsed = _extract_guild_main_info(r.content, cid, region)
                             if parsed:
                                 info_res, m_map = parsed
@@ -3745,8 +3759,12 @@ async def api_admin_settings(request):
             v = max(300, int(body["token_cache_ttl"]))
             br_engine.TOKEN_CACHE_TTL = v
             globals()["TOKEN_CACHE_TTL"] = v
+        if "new_match_delay" in body:
+            nd = max(0.0, float(body["new_match_delay"]))
+            br_engine.NEW_MATCH_DELAY = nd
+            globals()["NEW_MATCH_DELAY"] = nd
         bot_state.log(
-            f"[ADMIN] Engine updated: MaxConc={br_engine.MAX_CONCURRENT_MATCHES}, Idle={br_engine.MATCH_IDLE_TIMEOUT}s, Search={br_engine.MATCH_SEARCH_TIMEOUT}s",
+            f"[ADMIN] Engine updated: MaxConc={br_engine.MAX_CONCURRENT_MATCHES}, Idle={br_engine.MATCH_IDLE_TIMEOUT}s, Search={br_engine.MATCH_SEARCH_TIMEOUT}s, Delay={br_engine.NEW_MATCH_DELAY:g}s",
             "info",
         )
     return aiohttp.web.json_response({
@@ -3755,6 +3773,7 @@ async def api_admin_settings(request):
         "match_idle_timeout": float(br_engine.MATCH_IDLE_TIMEOUT),
         "match_search_timeout": float(br_engine.MATCH_SEARCH_TIMEOUT),
         "token_cache_ttl": int(br_engine.TOKEN_CACHE_TTL),
+        "new_match_delay": float(br_engine.NEW_MATCH_DELAY),
     })
 
 
@@ -3947,8 +3966,9 @@ async def main():
                         "auth_type": "guest",
                         "auth_uid": uid,
                         "auth_password": pwd,
-                        "release_version": "OB55",
-                        "client_version": "1.132.21",
+                        "release_version": "OB56",
+                        "client_version": str(a.get("client_version") or "1.135.3"),
+                        "client_version_code": str(a.get("client_version_code") or "2019121489"),
                         "aes_ak": ak_val,
                         "iv_i": iv_val,
                         "server_time": st_val,
@@ -3987,3 +4007,8 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         print_warning("JXE Web System stopped.")
+    finally:
+        try:
+            br_engine.shutdown_udp_shards()
+        except Exception:
+            pass
